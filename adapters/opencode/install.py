@@ -15,8 +15,10 @@ ROOT = Path(__file__).resolve().parents[2]
 HOST_VERSION = "1.18.29"
 V2_HOST_VERSION = "2.4.5"
 REVIEWERS = (
-    "codebase_details", "comprehension", "design_critic",
-    "implementation_readiness", "inventive_catalyst", "structural", "style", "zoom_out",
+    "codebase_details", "codebase_details_code", "comprehension", "correctness",
+    "design_critic", "design_critic_code", "implementation_readiness",
+    "inventive_catalyst", "security", "structural", "style", "zoom_out",
+    "zoom_out_code",
 )
 
 

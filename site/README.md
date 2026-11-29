@@ -137,3 +137,29 @@ icon. Each deploy refreshes the star count. Run the workflow by hand to refresh
 it between merges. Pull request validation builds the site, so a missing
 relative link target fails before it merges.
 `public/CNAME` pins the custom domain.
+
+## Interface
+- `[astro.config.mjs:default]`: Exports `defineConfig(...)` with `site: 'https://egm.dev'`, `output: 'static'`, and `trailingSlash: 'never'`.
+- `[astro.config.mjs:integrations]`: Configures `@astrojs/starlight` (`title: 'Elephant-Goldfish Model'`, `favicon: '/favicon.svg'`, `credits: false`, `customCss: ['./src/styles/docs.css']`, `starlightLlmsTxt`, `'Guide'` and `'Skills'` sidebar groups, and component overrides under `./src/components/docs/`).
+- `[astro.config.mjs:markdown]`: Sets `markdown.processor` to `unified({ remarkPlugins: [remarkRepositoryLinks] })` from `./src/lib/repository-markdown.mjs`.
+- `[astro.config.mjs:redirects]`: Maps `/docs`, `/docs/getting-started`, `/docs/workflow`, `/docs/skills`, and `/docs/skills/egm-{bootstrap,brainstorm,draft,drift-report,lite,resolve,review,review-loop}` to their root-level paths.
+- `[astro.config.mjs:fonts]`: Registers local font families `'Google Sans Flex'` (`--font-display`) and `'Google Sans Code'` (`--font-mono`) via `fontProviders.local()`.
+- `[astro.config.mjs:vite]`: Configures `vite.cacheDir` (`'./.astro/vite'`) and `vite.build.cssTarget` (`'esnext'`).
+- `[tsconfig.json:extends]`: Extends `'astro/tsconfigs/strict'`, includes `['.astro/types.d.ts', '**/*']`, and excludes `['dist']`.
+- `[package.json:scripts]`: Defines ESM package `'egm-site'` with scripts `test`, `test:browser`, `dev`, `build`, `preview`, `check`, `check:docs`, and `capture`.
+- `./src/README.md`: Astro content collection (`content.config.ts`), shared utilities (`lib/`), and page routes (`pages/`).
+- `./scripts/README.md`: Build verification, browser analytics regression testing, and screenshot/OG image capture scripts.
+
+## Invariants
+- `[astro.config.mjs:output]`: Static site build targeting canonical `'https://egm.dev'` with `trailingSlash: 'never'`.
+- `[astro.config.mjs:fonts]`: Fonts are self-hosted via `fontProviders.local()` so pages never request `fonts.googleapis.com`.
+- `[astro.config.mjs:vite.build.cssTarget]`: Set to `'esnext'` so `light-dark()`, `@layer`, relative color syntax, and `@property` survive to the browser.
+- `[astro.config.mjs:vite.cacheDir]`: Scopes Vite cache to `'./.astro/vite'` per worktree.
+- `[tsconfig.json:extends]`: Enforces `'astro/tsconfigs/strict'` type-checking across all files except `'dist'`.
+- `[package.json:engines.node]`: Requires Node.js `>=22.23.4`.
+
+## Side Effects
+- None
+
+## Verification
+- Run: `npm test` (in `site/`)
