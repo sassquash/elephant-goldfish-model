@@ -145,6 +145,10 @@ question (`len(questions) > 1`), may not pause for the user. Finish file reads
 and writes in an earlier step, then call the question tool alone with one
 question.
 
+For `egm-pr-review`, optional LSP symbol/caller enrichment runs on the Elephant
+side when exposed by the harness and falls back to `rg`/file reads when LSP is
+unavailable.
+
 ## Artifact Directory
 
 Skills write briefs, drafts, and reports to the working directory, or to the

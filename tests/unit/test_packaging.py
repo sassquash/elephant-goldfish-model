@@ -109,6 +109,7 @@ def test_runtime_bundle_is_complete_and_reproducible(
     ("lite", "#1b6ef3", "#e86e00"),
     ("resolve", "#1b6ef3", "#7cacf8"),
     ("drift_report", "#e86e00", "#ff8d41"),
+    ("pr_review", "#e86e00", "#ff8d41"),
     ("review", "#e86e00", "#ff8d41"),
     ("review_loop", "#e86e00", "#ff8d41"),
 ])

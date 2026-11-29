@@ -27,7 +27,7 @@ HOST = {
 }
 SKILLS = (
     "egm-bootstrap", "egm-brainstorm", "egm-draft", "egm-drift-report",
-    "egm-lite", "egm-resolve", "egm-review", "egm-review-loop",
+    "egm-lite", "egm-pr-review", "egm-resolve", "egm-review", "egm-review-loop",
 )
 REQUIRED_SKILL_FILES = ("SKILL.md", "agents/openai.yaml", "assets/icon.svg")
 OPENAI_FILES = tuple(
@@ -48,13 +48,14 @@ REQUIRED_SHARED = (
     for name in REQUIRED_SKILL_FILES
 ) + tuple(
     f"agents/{name}.md" for name in (
-        "bootstrap_orchestrator", "codebase_details", "comprehension",
-        "design_critic", "implementation_readiness", "inventive_catalyst",
-        "structural", "style", "synthesizer", "zoom_out",
+        "bootstrap_orchestrator", "codebase_details", "codebase_details_code",
+        "comprehension", "correctness", "design_critic", "design_critic_code",
+        "implementation_readiness", "inventive_catalyst", "security",
+        "structural", "style", "synthesizer", "zoom_out", "zoom_out_code",
     )
 ) + tuple(
     f"resources/document_standards/{name}-standard.md" for name in (
-        "feature-spec", "heilmeier", "implementation-readiness",
+        "diff-review", "feature-spec", "heilmeier", "implementation-readiness",
         "re-implementation", "zoom-out",
     )
 )
