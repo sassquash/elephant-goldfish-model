@@ -158,3 +158,25 @@ Read [contributing](https://github.com/google/elephant-goldfish-model/blob/main/
 ## License
 
 [Apache 2.0](LICENSE). This is not an officially supported Google product.
+
+## Subdirectories & System Boundaries
+
+- **Adapters**: [./adapters/README.md](./adapters/README.md) - Host-specific installation and integration adapters (currently OpenCode V1 bundle installer).
+- **Scripts**: [./scripts/README.md](./scripts/README.md) - Build and release-packaging utilities for EGM host runtimes (`claude` and `openai`) and SHA-256 release candidate assembly.
+- **Site**: [./site/README.md](./site/README.md) - Astro + Starlight static website and documentation package for `egm.dev`.
+
+## Global Invariants
+
+- Runtime packaging (`scripts/pack_plugin.py`) and release preparation (`scripts/prepare_release.py`) require all 8 core skills, 5 host manifests (`plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.cursor-plugin/plugin.json`, `.plugin/plugin.json`) to share matching `version` metadata, and forbid `hooks`, `mcpServers`, `mcp`, or `apps` in packaged manifests.
+- Host installations (`adapters/opencode/install.py`) and runtime packaging (`scripts/pack_plugin.py`) refuse to overwrite existing target directories, reject symlinks or path traversal outside the repository root, and isolate read-only reviewer subagents from write/MCP tools.
+- Website builds (`site/`) self-host fonts, target static output for `https://egm.dev`, and rewrite repository-relative Markdown links against `google/elephant-goldfish-model` without sending telemetry from the EGM plugin itself.
+
+## Global Side Effects
+
+- Packaging and release scripts write runtime directories, deterministic ZIP archives, `SHA256SUMS`, and `RELEASE_NOTES.md` to caller-specified output paths.
+- The OpenCode adapter writes `bundle/`, `skills/` symlinks, `opencode.json`, and `installation.json` to a caller-specified destination outside the repository root.
+- The `site/` build fetches repository star counts from `api.github.com` at build time and writes static HTML/Markdown/screenshots to `site/dist/`, `site/public/og.png`, and `site/screenshots/`.
+
+## System Verification
+
+- Run: `pytest` (from repo root) and `npm test` (from `site/`)

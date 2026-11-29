@@ -18,13 +18,18 @@
   "agents": [
     "./.claude-plugin/agents/bootstrap_orchestrator.md",
     "./.claude-plugin/agents/codebase_details.md",
+    "./.claude-plugin/agents/codebase_details_code.md",
     "./.claude-plugin/agents/comprehension.md",
+    "./.claude-plugin/agents/correctness.md",
     "./.claude-plugin/agents/design_critic.md",
+    "./.claude-plugin/agents/design_critic_code.md",
     "./.claude-plugin/agents/implementation_readiness.md",
     "./.claude-plugin/agents/inventive_catalyst.md",
+    "./.claude-plugin/agents/security.md",
     "./.claude-plugin/agents/structural.md",
     "./.claude-plugin/agents/style.md",
     "./.claude-plugin/agents/synthesizer.md",
-    "./.claude-plugin/agents/zoom_out.md"
+    "./.claude-plugin/agents/zoom_out.md",
+    "./.claude-plugin/agents/zoom_out_code.md"
   ]
 }

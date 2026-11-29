@@ -116,6 +116,10 @@ turns; they do not establish that project or user instructions are excluded.
 Keep stable workspace conventions in instruction files. State review
 assumptions that the Goldfish must challenge as explicit review criteria.
 
+For `egm-pr-review`, optional LSP symbol/caller enrichment runs on the Elephant
+side when exposed by the harness and falls back to `rg`/file reads when LSP is
+unavailable.
+
 ## Artifact Directory
 
 Skills write briefs, drafts, and reports to the working directory, or to the
