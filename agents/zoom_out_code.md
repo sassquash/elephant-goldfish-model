@@ -32,4 +32,4 @@ Audit the supplied diff against `resources/document_standards/diff-review-standa
 
 # Output Format
 
-Follow the binary contract and per-finding schema in `resources/document_standards/diff-review-standard.md` (`[✅ LGTM]` on zero findings; otherwise `Severity`, `Affected Scope`, `Finding`, `Falsification Condition`).
+Follow the three-state Output Contract and per-finding schema in `resources/document_standards/diff-review-standard.md` (`[✅ LGTM]` when zero `Blocker`/`Major` findings exist, with any `Minor`/`Nit` items under `### Minor / Nit`; otherwise separated `### Material Findings` and `### Minor / Nit` lists with `Severity`, `Affected Scope`, `Finding`, `Falsification Condition`).
