@@ -1,126 +1,57 @@
-# Goldfish Annotated Review Report
+Status: resolved
 
-**Status:** resolved
-**Target:** `docs/designs/pr_review.md` (`full file`)
+# Goldfish Annotated Review Report (Round 2)
+
+**Target:** `design_draft.md` (`lines 1-130`, `full file`)
 
 ## Prioritized Findings & AI Suggestions
 
-### [Issue 1] [`egm-design` / `egm-structural`] - Severity: Blocker
-*   **Affected Scope:** [Lines 155-159](docs/designs/pr_review.md#L155-L159) (`## Non-Functional Requirements`)
-*   **Discrepancy Description:** Missing `## Risks & Mitigations` section required by `feature-spec-standard.md`, leaving chunking fan-out caps, prompt-injection isolation for untrusted diffs, and Peanuts blinding leakage unmitigated.
-*   **Rationale:** `feature-spec-standard.md` mandates explicit failure modes, security implications, scalability limits, and mitigations.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Valid standard and security/scalability gap.
+### [Issue 1] [`implementation_readiness`] - Severity: Major
+*   **Affected Scope:** [Lines 97-100](design_draft.md#L97-L100) (`### 2. Gating Missing-Test Findings`)
+*   **Discrepancy Description:** Unspecified `Test Harness Index` detection heuristic and schema.
+*   **Rationale:** Section 2 does not define what counts as a matching test file/directory or the exact format/labels (`present` vs. `absent`) that `agents/codebase_details_code.md` must parse.
+*   ***AI Suggestion:*** PROPOSE FIX
+*   ***Justification:*** Defining a concrete heuristic (sibling/descendant or repo-level `tests/`/`__tests__/` files matching `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`) and an explicit markdown format (`- <module_path>: present (<example_test_path>) | absent`) removes guesswork between `SKILL.md` Stage 2 and `codebase_details_code.md`.
 *   ***Proposed Edit:***
-    *   Location: After `## Non-Functional Requirements`
-    *   Change: Add `## Risks & Mitigations` specifying: (1) max 5 module chunks / 7,500 lines cap before truncating with an explicit coverage warning; (2) untrusted-diff prompt-injection framing (treat diff hunks as untrusted data, never follow instructions embedded in diffs); (3) explicit reporting of harness Peanuts-blinding enforcement level.
+    *   Location: `design_draft.md` lines 97–100
+    *   Change: Specify the exact `Test Harness Index` detection heuristic and `present`/`absent` entry format.
 
-### [Issue 2] [`egm-codebase-details`] - Severity: Blocker
-*   **Affected Scope:** [Line 187](docs/designs/pr_review.md#L187) (`.claude-plugin/agents/`)
-*   **Discrepancy Description:** Wrapper filenames use `egm-` kebab-case (`egm-zoom-out-code.md`, etc.) instead of `snake_case` matching `agents/<name>.md`, and omit required frontmatter (`name`, `description`, `license: Apache-2.0`, `model: inherit`, `color`) and body contract.
-*   **Rationale:** Every existing wrapper in `.claude-plugin/agents/` uses `snake_case` without `egm-` prefix and sets `name: egm-<kebab-case>` in frontmatter.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Verified directly against `.claude-plugin/plugin.json` and `.claude-plugin/agents/`.
+### [Issue 2] [`implementation_readiness`] - Severity: Major
+*   **Affected Scope:** [Line 95](design_draft.md#L95) (`### 1. Severity Tiers and LGTM Separation`)
+*   **Discrepancy Description:** Ambiguous chat `BLUF` / `P2`/`P3` reporting format in `SKILL.md`.
+*   **Rationale:** Line 95 says `(and P2/P3 count is noted separately or in the report)`, leaving undecided whether chat output (`SKILL.md` lines 22 and 71) changes or stays strictly `> **BLUF:** [🛠️ X FIX | 🛡️ Y CONTEST]`.
+*   ***AI Suggestion:*** PROPOSE FIX
+*   ***Justification:*** Keeping chat output unchanged (`> **BLUF:** [🛠️ X FIX | 🛡️ Y CONTEST]` where `X` counts `P0`/`P1` material fixes, plus the report link) and reporting `P2`/`P3` counts inside `pr_review_report.md` (`## Minor & Nit`) preserves Execution Constraint 2 without ambiguity.
 *   ***Proposed Edit:***
-    *   Location: `Detailed Implementation Plan §3` (Line 187)
-    *   Change: Rename wrappers to `.claude-plugin/agents/zoom_out_code.md`, `codebase_details_code.md`, `design_critic_code.md`, `security.md`, `correctness.md`, and specify required YAML frontmatter + `${CLAUDE_PLUGIN_ROOT}/agents/<name>.md` body contract.
+    *   Location: `design_draft.md` line 95
+    *   Change: Specify that `P2`/`P3` counts appear only in `pr_review_report.md` (`## Minor & Nit`) and `SKILL.md` line 22/71 chat `BLUF` remains unchanged (`X` = `P0`/`P1` material fixes).
 
-### [Issue 3] [`egm-implementation-readiness` / `egm-codebase-details`] - Severity: Blocker
-*   **Affected Scope:** [Lines 167-183](docs/designs/pr_review.md#L167-L183) (`Detailed Implementation Plan §1-2`)
-*   **Discrepancy Description:** `SKILL.md` stages, `diff-review-standard.md`, and the 5 persona files leave noise globs, untracked-file diff formatting, chunking split rules, LSP numeric caps/timeouts, report schema, and persona frontmatter/input/output contracts underspecified.
-*   **Rationale:** `implementation-readiness-standard.md` requires zero impactful decisions left to the implementer.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Adding concrete globs, thresholds (`15` symbols / `10s` timeout), `pr_review_report.md` schema, and `diff-review-standard.md` / persona contracts makes the plan directly implementable.
+### [Issue 3] [`implementation_readiness`] - Severity: Major
+*   **Affected Scope:** [Lines 88-92, 102-112, 118](design_draft.md#L88-L118) (`agents/codebase_details_code.md` & `agents/correctness.md` `# Output Format`)
+*   **Discrepancy Description:** Omitted `# Output Format` updates in `agents/codebase_details_code.md` and `agents/correctness.md` (and sibling code personas).
+*   **Rationale:** `agents/codebase_details_code.md` line 35 and `agents/correctness.md` line 35 still reference `the binary contract ... ([✅ LGTM] on zero findings; otherwise ...)`, contradicting the new three-state `Output Contract`.
+*   ***AI Suggestion:*** PROPOSE FIX
+*   ***Justification:*** Updating `# Output Format` in `agents/codebase_details_code.md` and `agents/correctness.md` (and noting the matching one-line update in `agents/design_critic_code.md`, `agents/security.md`, and `agents/zoom_out_code.md` if needed, or keeping all 5 in sync) prevents contradiction.
 *   ***Proposed Edit:***
-    *   Location: `Detailed Implementation Plan §1-2` (Lines 167–183)
-    *   Change: Specify exact `SKILL.md` frontmatter (`name: egm-pr-review`, `disable-model-invocation: true`, `license: Apache-2.0`), untracked-file `git diff --no-index`, noise globs, case-insensitive `README.md`/`EGM.md` hunk stripping, 15-symbol / 10s LSP cap, `pr_review_report.md` Markdown schema, and `diff-review-standard.md` + persona frontmatter/output contracts.
+    *   Location: `design_draft.md` lines 61–65, 88–92, 102–112
+    *   Change: Add explicit `# Output Format` update instructions for `agents/codebase_details_code.md` and `agents/correctness.md` (and the remaining three code-auditing personas `design_critic_code.md`, `security.md`, `zoom_out_code.md` so all 5 match `diff-review-standard.md` Section 3).
 
-### [Issue 4] [`egm-zoom-out`] - Severity: Major
-*   **Affected Scope:** [Lines 100-110](docs/designs/pr_review.md#L100-L110), [Lines 178-188](docs/designs/pr_review.md#L178-L188) (`_code` persona files)
-*   **Discrepancy Description:** Proposes 5 new `agents/*.md` files (`zoom_out_code`, `codebase_details_code`, `design_critic_code`, `security`, `correctness`) instead of adding `Mode: DIFF_REVIEW` to existing `zoom_out.md`, `codebase_details.md`, and `design_critic.md`.
-*   **Rationale:** Duplicating 3 existing personas creates parallel prompt maintenance.
-*   ***AI Suggestion:*** `ESCALATE`
-*   ***Justification:*** The `_code` suffix was explicitly chosen by the author in brainstorm to prevent misfiring doc-audit skills. Escalating to confirm whether to keep the 3 `_code` files or fold them into `Mode: DIFF_REVIEW` on existing personas.
+### [Issue 4] [`implementation_readiness`] - Severity: Nit
+*   **Affected Scope:** [Lines 48, 76, 94](design_draft.md#L48-L94) (CUJ 1 vs. Stage 4.1)
+*   **Discrepancy Description:** Contradiction on LSP budget for `Nit` findings between CUJ 1 and Stage 4.1.
+*   **Rationale:** CUJ 1 line 48 says "without spending LSP budget on formatting/naming nits," while lines 76 and 94 include symbol-referencing `Minor` and `Nit` findings within the remaining 15-symbol LSP cap.
+*   ***AI Suggestion:*** PROPOSE FIX
+*   ***Justification:*** Aligning CUJ 1 line 48 with the user's decision ("do not skip lsp for Minor/Nit") removes the contradiction.
 *   ***Proposed Edit:***
-    *   Location: `Technical Plan §3` & `Detailed Implementation Plan §2`
-    *   Change: User decision: keep `_code` files as designed, or switch to `Mode: DIFF_REVIEW` in existing `agents/{zoom_out,codebase_details,design_critic}.md`.
+    *   Location: `design_draft.md` line 48
+    *   Change: Update CUJ 1 to state that Stage 4 prioritizes `Blocker` → `Major` → `Minor` → `Nit` within the 15-symbol LSP cap.
 
-### [Issue 5] [`egm-codebase-details`] - Severity: Major
-*   **Affected Scope:** [Line 170](docs/designs/pr_review.md#L170) (`egm-synthesizer` dispatch)
-*   **Discrepancy Description:** Allows dispatching via `egm-synthesizer`, whose `Mode: REVIEW` writes `goldfish_review_report.md` and returns only severity counts rather than raw findings with `file:line` and falsification anchors.
-*   **Rationale:** Elephant triage (`PROPOSE FIX` vs. `CONTEST`) requires the raw findings from all 5 Goldfishes.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Direct parallel dispatch (`invoke_subagent` / `Agent` / `spawn_agent`) avoids modifying `agents/synthesizer.md` and preserves raw findings.
+### [Issue 5] [`implementation_readiness`] - Severity: Nit
+*   **Affected Scope:** [Lines 95, 120](design_draft.md#L95-L120) (Stage 4.3 `CONTEST` routing & Phase 3 baseline timing)
+*   **Discrepancy Description:** `CONTEST` Burden-of-Proof routing for `P2`/`P3` `correctness` findings and Phase 3 baseline capture order.
+*   **Rationale:** Clarify that un-refuted `P2`/`P3` `correctness` findings route to `## Minor & Nit` (with `[⚠️ CONTRACT GAP]` when applicable), and that Phase 3's "before" baseline run must be captured prior to Phase 1 edits.
+*   ***AI Suggestion:*** PROPOSE FIX
+*   ***Justification:*** Removes minor ambiguity during `SKILL.md` Stage 4.3 edits and Phase 3 execution.
 *   ***Proposed Edit:***
-    *   Location: `Technical Plan §3` (Line 110) & `Detailed Implementation Plan §1` (Line 170)
-    *   Change: Specify direct parallel subagent dispatch only (remove `egm-synthesizer` from `egm-pr-review`).
-
-### [Issue 6] [`egm-zoom-out` / `egm-codebase-details` / `egm-implementation-readiness`] - Severity: Major
-*   **Affected Scope:** [Line 97](docs/designs/pr_review.md#L97), [Lines 190, 196](docs/designs/pr_review.md#L190-L196) (`adapters/opencode/install.py`)
-*   **Discrepancy Description:** Special-case `README.md`/`EGM.md` read-deny rules in `adapters/opencode/install.py` add fragile glob complexity and break `test_install_preserves_resources_and_native_contract` exact permission assertions.
-*   **Rationale:** All other harnesses rely on prompt-level blinding + diff-hunk stripping, and `install.py` uses a uniform `permission` dict across `REVIEWERS`.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Removing special-case OpenCode read-deny rules keeps `install.py` uniform and avoids brittle glob overrides, while relying on diff-hunk stripping + prompt-level blinding across all harnesses.
-*   ***Proposed Edit:***
-    *   Location: `Technical Plan §2` (Line 97) & `Detailed Implementation Plan §3` (Line 190)
-    *   Change: Keep uniform `REVIEWERS` permissions in `adapters/opencode/install.py` and rely on diff-hunk stripping + prompt-level blinding across all harnesses (documenting this in `docs/harnesses.md`).
-
-### [Issue 7] [`egm-design` / `egm-style`] - Severity: Major
-*   **Affected Scope:** [Lines 38-42](docs/designs/pr_review.md#L38-L42), [Lines 91, 98, 122](docs/designs/pr_review.md#L91-L122) (`Open Questions` & report self-contamination)
-*   **Discrepancy Description:** Open Questions 1–3 leave defaults undecided even though Technical Plan states `./pr_review_report.md` and `1,500 lines` as settled, and running twice on uncommitted work could ingest `./pr_review_report.md` as an untracked file.
-*   **Rationale:** Contradictory framing between Open Questions and Technical Plan, plus self-contamination bug.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Resolving Open Questions 1–3 in the spec and excluding `pr_review_report.md` during pre-filtering eliminates both issues.
-*   ***Proposed Edit:***
-    *   Location: `Open Questions` (Lines 38–42) & `Technical Plan §2` (Line 96)
-    *   Change: Remove resolved Open Questions 1–3 (recording settled defaults: `./pr_review_report.md` excluded from diff intake, `1,500`-line chunking threshold, `15`-symbol / `10s` LSP cap, and `egm-lite` cross-referencing `egm-pr-review` for multi-lens PRs).
-
-### [Issue 8] [`egm-design` / `egm-inventive-catalyst` / `egm-style`] - Severity: Major
-*   **Affected Scope:** [Line 35](docs/designs/pr_review.md#L35), [Lines 52-56](docs/designs/pr_review.md#L52-L56), [Lines 147-151](docs/designs/pr_review.md#L147-L151) (Workspace mismatch on `.diff` / `gh pr diff`)
-*   **Discrepancy Description:** Assumes a matching checkout/`git worktree`, but `.diff` and `gh pr diff` inputs can be run from a non-matching branch, causing stale LSP/`CONTEST` checks.
-*   **Rationale:** Without a non-blocking check, stale workspace state silently invalidates live-code verification.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Keeping zero blocking gate (as requested) while adding a non-blocking `HEAD` / hunk check that records `[Workspace: mismatched]` and disables LSP/`CONTEST` assertions on mismatched files resolves the safety gap without blocking.
-*   ***Proposed Edit:***
-    *   Location: `Technical Plan §1, §4` & `Non-Goals` (Line 35)
-    *   Change: Relocate worktree guidance to `Technical Plan §1` and add a non-blocking mismatch check that tags `[Workspace: mismatched]` and skips LSP/live-code `CONTEST`s when local `HEAD` diverges from the diff.
-
-### [Issue 9] [`egm-codebase-details`] - Severity: Major
-*   **Affected Scope:** [Lines 172-173, 195](docs/designs/pr_review.md#L172-L195) (`openai.yaml`, `icon.svg`, `test_packaging.py`)
-*   **Discrepancy Description:** `test_skill_icon_and_host_palette_match` uses `snake_case` `"pr_review"` and requires explicit `(base, facet)` hex colors and `openai.yaml` `brand_color` / `icon_small` / `icon_large`.
-*   **Rationale:** Exact metadata is required by `tests/unit/test_packaging.py:102-125`.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Verified directly in `tests/unit/test_packaging.py`.
-*   ***Proposed Edit:***
-    *   Location: `Detailed Implementation Plan §1, §4` (Lines 172–173, 195)
-    *   Change: Specify `display_name: "PR Review"`, `short_description` (25–64 chars), `icon_small`/`icon_large: "./assets/icon.svg"`, `brand_color: "#e86e00"`, SVG palette `("#e86e00", "#ff8d41")`, and `"pr_review"` in `test_skill_icon_and_host_palette_match`.
-
-### [Issue 10] [`egm-comprehension`] - Severity: Major
-*   **Affected Scope:** [Lines 11, 18, 115-116](docs/designs/pr_review.md#L11-L116) (Undefined EGM terms)
-*   **Discrepancy Description:** `Elephant`, `Goldfish`, `Peanuts`, and `[X] [PY]` are used without inline definitions.
-*   **Rationale:** Fresh readers cannot follow the contract split without brief inline definitions.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Never contest a comprehension gap; brief inline definitions make the spec self-contained.
-*   ***Proposed Edit:***
-    *   Location: `Overview` (Line 11) & `Technical Plan §4` (Line 116)
-    *   Change: Define `Elephant` (primary orchestrator/adjudicator), `Goldfish` (fresh-context subagent), `Peanuts` (directory `README.md`/`EGM.md` contracts with `Interface`/`Invariants`/`Side Effects`), and `[X] [PY]` (sequential index + `P0`–`P3` priority).
-
-### [Issue 11] [`egm-implementation-readiness`] - Severity: Major
-*   **Affected Scope:** [Lines 163-197](docs/designs/pr_review.md#L163-L197) (Atomic phasing & `TEST.md` assertions)
-*   **Discrepancy Description:** Sections 1–4 break `pytest tests/unit` if applied piecemeal, and `TEST.md` lacks concrete pass/fail assertions.
-*   **Rationale:** `implementation-readiness-standard.md` requires a buildable/testable plan with concrete verification criteria.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Marking Sections 1–4 as an atomic implementation unit and listing concrete `TEST.md` assertions resolves both.
-*   ***Proposed Edit:***
-    *   Location: `Detailed Implementation Plan` (Lines 163, 174)
-    *   Change: Note that Sections 1–4 are implemented atomically before running `pytest tests/unit`, and specify concrete input/expected-output assertions in `skills/egm-pr-review/TEST.md`.
-
-### [Issue 12] [`egm-style` / `egm-structural`] - Severity: Nit
-*   **Affected Scope:** Document-wide (`Overview`, `CUJ 3`, `Alternatives Considered`, `Detailed Implementation Plan §1, §4`)
-*   **Discrepancy Description:** Minor style and formatting inconsistencies (`Overview` 72-word sentence, `"dedicated"` repetition, `"Rejected by author:"` prefix, `"BLUF summary"` acronym redundancy, `"deterministic"` claim on single run, `**Label**:` vs `**Label:**` punctuation, `CUJ 3` `[⚠️ CONTRACT GAP]` wording).
-*   **Rationale:** Tightening prose and aligning punctuation improves readability.
-*   ***AI Suggestion:*** `PROPOSE FIX`
-*   ***Justification:*** Worth fixing alongside the Major/Blocker edits since they touch the same sections.
-*   ***Proposed Edit:***
-    *   Location: `Overview`, `CUJ 3`, `Alternatives Considered`, `Detailed Implementation Plan §1, §4`
-    *   Change: Split `Overview` into 2–3 sentences, drop `"dedicated"` / `"Rejected by author:"` / `"BLUF summary"` redundancy, narrow `"verify deterministic bundle builds"` to `"verify bundle builds"`, align `CUJ 3` `[⚠️ CONTRACT GAP]` phrasing, and standardize `**Label:**`.
+    *   Location: `design_draft.md` lines 95 and 120
+    *   Change: Add routing note for `P2`/`P3` `correctness` findings and clarify Phase 3 baseline ordering.

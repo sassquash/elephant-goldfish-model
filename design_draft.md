@@ -1,197 +1,137 @@
-# Adversarial Pull Request Review Skill (`egm-pr-review`)
+# PR Review Reporting Tiers, Precision Gating, and Checklist Expansion
 
 *   **Author:** SaasSquash
 *   **Status:** Draft
-*   **Date:** 2026-11-27
+*   **Date:** 2026-12-03
 
 --------------------------------------------------------------------------------
 
 ## Overview
 
-`egm-pr-review` is a dedicated single-pass adversarial code-auditing skill for the Elephant-Goldfish Model (EGM). It ingests code diffs from `git diff`, `gh pr diff`, or `.diff` files, dispatches parallel Goldfish subagents across five code-auditing lenses (`zoom_out_code`, `codebase_details_code`, `design_critic_code`, `security`, `correctness`) blinded to Peanuts (`README.md`) contracts, and uses the Elephant to cross-check findings against Peanuts contracts and live code (preferring LSP over text search whenever available) to write a local `PROPOSE FIX` vs. `CONTEST` report.
+This change updates the `egm-pr-review` skill, its shared diff-review standard (`resources/document_standards/diff-review-standard.md`), and its code-auditing Goldfish personas (`agents/codebase_details_code.md` and `agents/correctness.md`) to surface all four severity tiers (`Blocker`, `Major`, `Minor`, `Nit`), reduce low-value "missing tests" noise, add targeted defect checklists, and validate Stage 4 LSP + `CONTEST` pruning on a matched workspace checkout.
 
 ## The Problem
 
-Existing EGM workflows do not cover multi-lens adversarial code-diff auditing:
+Three gaps limit the usefulness and signal-to-noise ratio of `egm-pr-review` today:
 
-1.  **Doc-only review skills misfire on code diffs:** `egm-review` and `egm-review-loop` audit Markdown design documents against `resources/document_standards/`. Running `zoom_out` or `codebase_details` unmodified on a code diff causes them to flag valid implementation code as "weeds" or report missing document sections.
-2.  **`egm-lite` is too narrow for full PR audits:** `skills/egm-lite/SKILL.md` (Section 4/5) runs a single generic Goldfish reviewer with a 5-point diff rubric, keeps standalone diff results in chat rather than a local report file, has no LSP symbol/caller enrichment, and does not separate Peanuts contract verification from Goldfish code review.
-3.  **Stacked PRs and multi-turn loops introduce noise and sycophancy:** Without explicit base-branch selection, `git diff` against `main` pulls in lower PRs of a stack. Conversely, multi-round review loops allow the Elephant to rationalize away valid findings across turns.
+1. **Tier mismatch between Stage 4 and the Goldfish standard:** `skills/egm-pr-review/SKILL.md` (Stage 4.3) defines four priority levels (`P0` blocker, `P1` defect, `P2` polish, `P3` nit), yet `resources/document_standards/diff-review-standard.md` restricts Goldfish reviewers to `Blocker` and `Major` only and suppresses formatting, naming, and stylistic findings. As a result, `Minor` (`P2`) and `Nit` (`P3`) issues—including naming, formatting, and style feedback—never reach the report.
+2. **Blanket "missing tests" noise and blind spots in checklists:** `agents/codebase_details_code.md` flags missing unit or integration coverage across all newly introduced branches without gating on risk, producing repetitive P2 noise on low-risk changes. Meanwhile, `agents/correctness.md` and `agents/codebase_details_code.md` lack lightweight checks for recurring bug classes: input normalization and within-input deduplication, database schema nullability and defaults, frontend/DOM lifecycle cleanup and locale helpers, and cross-platform shell/CLI flags.
+3. **Unverified Stage 4 LSP and `CONTEST` pruning:** Prior runs on mismatched checkouts skip Stage 4 LSP enrichment and live-code `CONTEST` pruning, leaving LSP symbol resolution, sibling-pattern visibility, and false-positive filtering unmeasured in practice.
 
 ## Goals
 
-*   Provide a dedicated 9th EGM skill (`skills/egm-pr-review/`) for single-pass adversarial code-diff auditing without mutating the working tree.
-*   Ingest diffs from `.diff`/`.patch` files, `gh pr diff`, or `git diff`, with explicit base-branch confirmation for stacked PRs.
-*   Isolate Goldfish reviewers from Peanuts (`README.md`) contracts (both in workspace instructions and by stripping `README.md` hunks from diff payloads).
-*   Adapt existing `zoom_out`, `codebase_details`, and `design_critic` personas for code auditing using a `_code` suffix alongside dedicated `security` and `correctness` lenses.
-*   Use LSP-first enrichment (`lsp_find_references`, `lsp_goto_definition`, `lsp_hover`, `lsp_diagnostics`, `lsp_call_hierarchy`) whenever LSP tools and a language server are available, falling back to `rg`/file reads only when LSP is unavailable or times out.
-*   Cross-check all Goldfish findings on the Elephant side against Peanuts contracts and live code into a local `PROPOSE FIX` vs. `CONTEST` report (`[X] [PY]` priority indexing) with diff provenance, LSP status, and per-lens coverage accounting.
+*   Align `resources/document_standards/diff-review-standard.md` and `skills/egm-pr-review/SKILL.md` so `Blocker`, `Major`, `Minor`, and `Nit` findings (including formatting, naming, and styling) are reported consistently.
+*   Gate missing-test findings in `agents/codebase_details_code.md` to `Blocker` and `Major` risk paths to cut low-value P2 noise.
+*   Add concise checklist items to `agents/correctness.md` and `agents/codebase_details_code.md` covering input normalization/deduplication, DB schema nullability/defaults, frontend/DOM cleanup and i18n/locale helpers, and cross-platform shell/CLI flags.
+*   Benchmark `egm-pr-review` against a matched repository checkout so Stage 4 LSP enrichment, `CONTEST` pruning, and sibling-pattern inspection run end to end.
 
 ## Non-Goals
 
-*   Multi-round review loops or automated code edits (strictly single-pass to prevent Elephant sycophancy).
-*   Posting review comments, approvals, or status checks to GitHub.
-*   Requiring LSP or MCP servers as a hard dependency (must degrade gracefully to `rg`/file reads).
-*   Blocking execution on a workspace-mismatch gate (users are expected to run in a matching checkout or `git worktree`).
-*   Adding a separate `architect` persona (covered by `design_critic_code` and `zoom_out_code`).
+*   Changing the single-pass, read-only, local-report architecture of `egm-pr-review` (no GitHub posting, no working-tree mutation, no multi-round loops).
+*   Adding new Goldfish personas beyond the existing five code-auditing lenses.
+*   Rewriting the Peanuts (`README.md` / `EGM.md`) blinding or `CONTEST` burden-of-proof rules.
+*   Modifying `skills/egm-pr-review/SKILL.md` to alter checkout-matching behavior (matched checkouts and `egm-bootstrap` are part of the benchmark/verification setup, not a skill change).
 
-## Open Questions
+## Resolved Decisions
 
-*   **Question 1:** Where should the local review report be written by default (e.g., `./pr_review_report.md` in the working directory vs. the harness artifact directory) so it does not dirty tracked files?
-*   **Question 2:** What line/byte threshold should trigger module-level diff chunking across large PRs, and what symbol/timeout cap should bound LSP-first enrichment?
-*   **Question 3:** Should `egm-lite` Section 4/5 retain its lightweight standalone diff mode for quick single-reviewer checks, or cross-reference `egm-pr-review` for multi-lens PR audits?
+*   **Nit/Minor lens scope and LGTM contract:** All five Goldfish lenses may emit `Blocker`, `Major`, `Minor`, and `Nit` findings. `Minor` and `Nit` findings do not prevent `[✅ LGTM]` and are separated from `Blocker`/`Major` defects in the output.
+*   **Stack-agnostic checklist wording:** New checklist items in `agents/correctness.md` and `agents/codebase_details_code.md` use stack-agnostic principles (e.g., schema defaults/nullability, lifecycle/resource cleanup, locale-aware helpers, cross-platform CLI flags, input normalization/deduplication) with framework tokens as examples.
+*   **Matched-checkout benchmark scope:** Benchmarking uses a matched checkout with `egm-bootstrap` run beforehand so Stage 4 LSP, `CONTEST` pruning, and Peanuts contracts are active during evaluation.
+*   **Risk-path boundary for missing tests:** `agents/codebase_details_code.md` flags missing tests only when the touched module already has a test suite or the diff modifies existing tested behavior without updating tests; missing-test findings are suppressed when the touched module/repo has no test harness.
 
 ## Critical User Journeys (CUJs)
 
-### CUJ 1: Stacked PR Branch Diff with LSP-First Enrichment
+### CUJ 1: Reviewing a Diff with Material Defects and Stylistic Nits
 
-*   **Given**: The developer is in a `git worktree` checked out to the top branch of a stacked PR, and an LSP server is active in the harness.
-*   **When**: The developer invokes `/egm:egm-pr-review` without an explicit diff file.
-*   **Then**: The Elephant detects the branch stack, asks the developer to confirm the base branch (or reads `gh pr view` `baseRefName`), strips noise/lockfiles and `README.md` hunks, dispatches the 5 blinded Goldfish lenses in parallel, uses LSP to verify callers/types/diagnostics, cross-checks findings against Peanuts `README.md` contracts, and writes a local `PROPOSE FIX` vs. `CONTEST` report.
+*   **Given:** A matched workspace checkout with `egm-bootstrap` Peanuts contracts and an active LSP server.
+*   **When:** The user runs `egm-pr-review`.
+*   **Then:** All five Goldfish lenses report `Blocker`, `Major`, `Minor`, and `Nit` findings. Stage 4 cross-checks symbol-referencing findings across `Blocker`, `Major`, `Minor`, and `Nit` up to the 15-symbol LSP cap (prioritized `Blocker` → `Major` → `Minor` → `Nit`) and Peanuts contracts, deduplicates `Minor`/`Nit` items, and writes `pr_review_report.md` with material defects (`P0`/`P1`) separated from `Minor`/`Nit` (`P2`/`P3`) polish items.
 
-### CUJ 2: Remote PR or `.diff` File Without LSP
+### CUJ 2: Reviewing a Clean Diff with Only Nits
 
-*   **Given**: The developer supplies a `.diff` file or `gh pr diff <id>` in a harness without LSP tools.
-*   **When**: The developer invokes `/egm:egm-pr-review <target>`.
-*   **Then**: The skill ingests the diff read-only without running `gh pr checkout`, dispatches the 5 blinded Goldfish lenses, falls back to `rg`/file reads for Elephant verification, records `[LSP: unavailable]` in the report header, and outputs the local `PROPOSE FIX` vs. `CONTEST` report.
-
-### CUJ 3: Peanuts Contract vs. Security/Correctness Finding
-
-*   **Given**: A blinded Goldfish `security` or `correctness` reviewer flags an unhandled input or missing auth check in a modified function, while a Peanuts `README.md` claims the caller enforces that invariant.
-*   **When**: The Elephant cross-checks the finding against Peanuts and live code.
-*   **Then**: The Elephant verifies whether executable guards, type invariants, or tests enforce that claim in live code; if not, it refuses to `CONTEST` on prose alone and emits `PROPOSE FIX` (or `[⚠️ CONTRACT GAP]`).
-
---------------------------------------------------------------------------------
+*   **Given:** A diff containing zero `Blocker` or `Major` defects, but two naming/formatting `Nit` items and an untouched module without a test suite.
+*   **When:** The user runs `egm-pr-review`.
+*   **Then:** `agents/codebase_details_code.md` suppresses any blanket "missing tests" finding, Goldfish lenses emit `[✅ LGTM]` for the material gate alongside the separated `Minor`/`Nit` items, and the report reflects zero `Blocker`/`Major` fixes.
 
 ## Technical Plan (Architecture)
 
-`egm-pr-review` executes a strict single-pass pipeline with four stages: **Diff Intake & Blinding**, **Parallel Goldfish Audit**, **Elephant LSP-First & Peanuts Cross-Check**, and **Local Report Emission**.
+### Target Scope & File Boundary
 
-```mermaid
-flowchart TD
-    In["Input: .diff | gh pr diff | git diff (+ stacked base check)"] --> Pre["Pre-Filter: strip binaries/lockfiles + README.md hunks"]
-    Pre --> Dispatch["Parallel Goldfish Dispatch (blinded to Peanuts)"]
-    Dispatch --> G1["zoom_out_code"]
-    Dispatch --> G2["codebase_details_code"]
-    Dispatch --> G3["design_critic_code"]
-    Dispatch --> G4["security"]
-    Dispatch --> G5["correctness"]
-    G1 & G2 & G3 & G4 & G5 --> Tri["Elephant Triage: LSP-First (or rg fallback) + Peanuts README.md"]
-    Tri --> Out["Local Report: pr_review_report.md (PROPOSE FIX vs. CONTEST)"]
+*   **Create:** None.
+*   **Modify:**
+    *   `resources/document_standards/diff-review-standard.md`
+    *   `skills/egm-pr-review/SKILL.md`
+    *   `agents/codebase_details_code.md`
+    *   `agents/correctness.md`
+    *   `agents/design_critic_code.md` (`# Output Format` line 35 sync)
+    *   `agents/security.md` (`# Output Format` line 35 sync)
+    *   `agents/zoom_out_code.md` (`# Output Format` line 35 sync)
+*   **Delete:** None.
+*   **Untracked Verification Output (not committed):** `./pr_review_report.md` generated during the matched-checkout benchmark.
+
+No new personas, scripts, or packaging entries are required.
+
+```text
+Stage 3 (5 Goldfish Lenses)
+  ├─ Material findings: [Blocker | Major] ──► Stage 4 LSP + Peanuts cross-check (15-symbol cap, priority 1)
+  │                                             ├─► ## PROPOSE FIX (P0 / P1)
+  │                                             └─► ## CONTEST
+  └─ Non-blocking findings: [Minor | Nit] ──► Deduplicate by (file, line_range); LSP cross-check (remaining cap)
+                                                ├─► ## Minor & Nit (P2 / P3)
+                                                └─► ## CONTEST
 ```
 
-### 1. Diff Intake & Stacked-PR Base Selection
+### 1. Severity Tiers and LGTM Separation (`resources/document_standards/diff-review-standard.md` & `skills/egm-pr-review/SKILL.md`)
 
-The Elephant resolves the diff read-only (never running `gh pr checkout` or mutating the working tree) using this precedence:
+*   **Standard tier expansion (`resources/document_standards/diff-review-standard.md` Section 2):** Rename/update `Materiality Bar` to `Severity Tiers` and replace the `Blocker`/`Major`-only rule with four tiers mapped to Stage 4 priorities:
+    *   `Blocker` (`P0`): correctness, security, data-loss, or breaking-contract defect.
+    *   `Major` (`P1`): significant design, YAGNI, caller-mismatch, or gated test-coverage defect.
+    *   `Minor` (`P2`): localized maintainability, clarity, or non-critical edge-case polish.
+    *   `Nit` (`P3`): formatting, naming, and stylistic observations.
+*   **Three-state Goldfish output contract (`resources/document_standards/diff-review-standard.md` Section 3):** Replace `Binary Output Contract` with `Output Contract` covering all three cases:
+    1. *Zero findings:* Output strictly `[✅ LGTM]`.
+    2. *`Minor`/`Nit` only (zero `Blocker`/`Major`):* Output `[✅ LGTM]` followed by a `### Minor / Nit` section.
+    3. *One or more `Blocker`/`Major` findings:* Never output `LGTM`; output `### Material Findings` (`Blocker`/`Major`) and, if present, a separated `### Minor / Nit` section.
+    *   Every finding keeps the 4-field schema (`Severity`, `Affected Scope`, `Finding`, `Falsification Condition`), allowing `N/A — stylistic observation` in `Falsification Condition` for pure formatting/naming `Nit` items.
+*   **Stage 4 budget & report separation (`skills/egm-pr-review/SKILL.md`):**
+    *   In Stage 4.1, run LSP enrichment across all symbol-referencing findings (`Blocker`, `Major`, `Minor`, and `Nit`) up to the 15-symbol cap, prioritizing `Blocker` → `Major` → `Minor` → `Nit`.
+    *   In Stage 4.3–4.4, allow `CONTEST` across `P0`–`P3` (routing un-refuted `P2`/`P3` `correctness` findings to `## Minor & Nit` with `[⚠️ CONTRACT GAP]` when applicable), keep continuous `[X] [PY]` sequential numbering across all findings, and split `PROPOSE FIX` output into `## PROPOSE FIX` (`P0`/`P1` material defects) and `## Minor & Nit` (`P2`/`P3` polish and stylistic observations). Keep `SKILL.md` lines 22 and 71 chat output unchanged as `> **BLUF:** [🛠️ X FIX | 🛡️ Y CONTEST]`, where `X` counts `P0`/`P1` material fixes, and show `P2`/`P3` counts inside `pr_review_report.md` (`## Minor & Nit`).
 
-1.  **Explicit `.diff` / `.patch` file path:** Read the file directly.
-2.  **Explicit PR ID or GitHub PR URL:** Run `gh pr diff <id|url>` (read-only). If `gh` is unauthenticated or fails, stop and report the error.
-3.  **Explicit git range or `--base <branch>`:** Run `git diff <base>...HEAD` (or the supplied range).
-4.  **Workspace auto-detect (no argument):**
-    *   If uncommitted tracked or untracked changes exist, collect `git diff HEAD` plus untracked file contents.
-    *   Otherwise (clean working tree on a branch), resolve the base branch before diffing: check `gh pr view --json baseRefName` if `gh` is available, or present a single-select gate asking the user to confirm the base branch (e.g., parent branch in a stack vs. `main`) so lower PRs in a stack are not pulled into the review.
+### 2. Gating Missing-Test Findings (`agents/codebase_details_code.md` & `skills/egm-pr-review/SKILL.md`)
 
-### 2. Pre-Filtering, Chunking & Peanuts Blinding
+*   **Stage 2 Test Harness Index (`skills/egm-pr-review/SKILL.md` Stage 2):** Alongside the changed-file index passed to Goldfish chunks, attach a lightweight `Test Harness Index` by scanning for sibling/descendant test files (`test_*`, `*_test.*`, `*.test.*`, `*.spec.*`) or matching `tests/` / `__tests__/` directories for each touched directory/module, formatted as `- <module_path>: present (<example_test_path>)` or `- <module_path>: absent`.
+*   **Persona gating (`agents/codebase_details_code.md` item 3 `Test Coverage Gaps`):** Require reviewers to flag missing tests **only** when the `Test Harness Index` shows `present` for the touched module or when the diff modifies existing tested behavior (visible in diff test hunks) without updating tests. Suppress missing-test findings when the touched module/repo is marked `absent` and no test hunks appear in the diff. When raised, report as `Major` and name the specific untested branch or edge case.
 
-*   **Noise Stripping:** Exclude binary diffs, lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Cargo.lock`, `uv.lock`, `poetry.lock`), and generated/minified assets before Goldfish dispatch. Record excluded paths in the report's Provenance section.
-*   **Peanuts Blinding:** Strip all `README.md` / `EGM.md` hunks from the diff payloads sent to Goldfish reviewers (retaining them exclusively for the Elephant). Instruct Goldfish subagents not to read `README.md` / `EGM.md` files during review; on OpenCode (`adapters/opencode/install.py`), enforce this at the tool level where supported, and document best-effort workspace-read limits per harness in `docs/harnesses.md`.
-*   **Module-Level Chunking:** When the filtered diff exceeds 1,500 lines, group hunks by directory/module boundary so related files stay together, dispatch per-chunk Goldfish passes, and deduplicate findings by `(file, line_range, lens)`.
+### 3. Stack-Agnostic Defect Checklists (`agents/correctness.md` & `agents/codebase_details_code.md`)
 
-### 3. Code-Auditing Personas (`_code` Suffix) & Rubric
+Integrate the five checklist items directly into `# Instructions` using stack-agnostic wording with concrete framework examples:
 
-To prevent doc-audit prompts from misfiring on raw code diffs, `egm-pr-review` uses dedicated `_code`-suffixed personas paired with `resources/document_standards/diff-review-standard.md`:
+*   **In `agents/correctness.md`:**
+    *   Extend `2. Boundary & Null Conditions` with *Locale & i18n formatting* (dates, numbers, currency, and collation using explicit locale/timezone helpers rather than host-default formatting or brittle string concatenation).
+    *   Extend `3. Error Propagation & Cleanup` with *Lifecycle & resource cleanup* (subscriptions, event listeners, timers, file handles, or object URLs/DOM effects such as `useEffect` cleanup, `revokeObjectURL`, and `removeEventListener` torn down on unmount, cancellation, or error paths).
+    *   Add `4. Input Normalization & Deduplication` (canonicalizing user/batch inputs via trimming, casing, or Unicode/path normalization and deduplicating within-input collections before persistence or iteration).
+*   **In `agents/codebase_details_code.md`:**
+    *   Add `4. Schema Nullability & Defaults` (checking that new or altered persistent schema fields declare explicit nullability and safe defaults, such as `@default(...)`, SQL `DEFAULT`/`NOT NULL`, or migration backfills, consistent with live readers/writers).
+    *   Add `5. Cross-Platform Shell & CLI Flags` (checking that invoked shell commands, flags, or path separators do not assume a single OS/toolchain, such as GNU-only `sed -i` / `grep -P` on BSD/macOS or POSIX-only paths on Windows).
 
-*   **`egm-zoom-out-code` (`agents/zoom_out_code.md`):** YAGNI, dead/speculative abstractions, and reuse of existing codebase utilities.
-*   **`egm-codebase-details-code` (`agents/codebase_details_code.md`):** API/signature consistency with callers, type/schema alignment, and test coverage gaps.
-*   **`egm-design-critic-code` (`agents/design_critic_code.md`):** Architecture, failure modes, scaling limits, and module boundary coupling (replacing a separate `architect` persona).
-*   **`egm-security` (`agents/security.md`):** Auth/authz checks, injection, secrets, path traversal, and unsafe deserialization/input handling.
-*   **`egm-correctness` (`agents/correctness.md`):** Concurrency/async races, state mutations, null/boundary conditions, and error propagation.
+*   **In all five code-auditing personas (`agents/codebase_details_code.md`, `agents/correctness.md`, `agents/design_critic_code.md`, `agents/security.md`, `agents/zoom_out_code.md` line 35 `# Output Format`):**
+    *   Replace `Follow the binary contract and per-finding schema ... ([✅ LGTM] on zero findings; otherwise ...)` with a reference to the three-state `Output Contract` and per-finding schema in `resources/document_standards/diff-review-standard.md`.
 
-All 5 Goldfish reviewers run in parallel (via `egm-synthesizer` or direct `invoke_subagent` / `Agent` / `spawn_agent` dispatch when nesting is unsupported), retry once on failure, and record `not run` if a retry fails. Every Goldfish finding must include a `file:line` anchor, materiality classification, and falsification condition.
+### 4. Phasing & Checkpoints
 
-### 4. Elephant LSP-First Enrichment & Peanuts Cross-Check
+*   **Phase 0 — Baseline Capture:** Run `egm-bootstrap` and `egm-pr-review` on the matched repository checkout *before* applying Phase 1–2 edits, saving the baseline `pr_review_report.md` metrics.
+*   **Phase 1 — Standard & Skill Output Contract:** Update `resources/document_standards/diff-review-standard.md` and `skills/egm-pr-review/SKILL.md`.
+    *   *Checkpoint:* Run `pytest tests/unit/test_frontmatter.py tests/unit/test_link_integrity.py tests/unit/test_skill_load_limits.py tests/unit/test_style_and_boundaries.py`.
+*   **Phase 2 — Persona Gating, Checklists & Output Format Sync:** Update `agents/codebase_details_code.md`, `agents/correctness.md`, `agents/design_critic_code.md`, `agents/security.md`, and `agents/zoom_out_code.md`.
+    *   *Checkpoint:* Run `pytest tests/unit/test_packaging.py tests/unit/test_opencode_adapter.py tests/unit/test_frontmatter.py tests/unit/test_style_and_boundaries.py`.
+*   **Phase 3 — Matched-Checkout Post-Edit Benchmark:** Re-run `egm-pr-review` on the same matched repository checkout and diff range after Phases 1–2 and compare against Phase 0 baseline telemetry.
 
-*   **LSP-First Enrichment:** Whenever LSP tools are available and a language server is active for the touched files, the Elephant **must** use LSP (`lsp_find_references`, `lsp_goto_definition`, `lsp_hover`, `lsp_diagnostics`, `lsp_call_hierarchy`) *instead of* `grep`/`rg` for symbol, caller, and type resolution (capped at modified/exported symbols in changed hunks, with a query timeout). Fall back to `rg`/file reads only when LSP is unavailable or times out, and record `[LSP: enabled | unavailable | skipped]`.
-*   **Peanuts Discovery:** For every touched file, the Elephant walks upward from the file's directory to the repo root, collecting `README.md` / `EGM.md` files containing EGM contract headings (`## Interface`, `## Invariants`, `## Side Effects`).
-*   **Adjudication (`PROPOSE FIX` vs. `CONTEST`):** Reusing `egm-lite` Section 5's continuous `[X] [PY]` (`P0`–`P3`) taxonomy without its checklist/loop state machine:
-    *   **`PROPOSE FIX`:** Verified defect or missing edge case with `file:line` link, live-code/LSP evidence, and proposed patch or fix direction.
-    *   **`CONTEST`:** False alarm refuted by live code or Peanuts invariants. **Burden-of-Proof Rule:** `security` and `correctness` findings cannot be `CONTEST`ed using `README.md` prose alone; the Elephant must cite executable guards, type invariants, or tests in live code, or else emit `PROPOSE FIX` (with a `[⚠️ CONTRACT GAP]` note if Peanuts contradicts live code).
+### 5. Test Plan & Benchmark Acceptance Criteria
 
-### 5. Local Report Output & Packaging
-
-*   **Output:** Write the full report to `./pr_review_report.md` (or the harness artifact directory / user-supplied path), containing Diff Provenance, LSP & Per-Lens Coverage, `PROPOSE FIX`, and `CONTEST`. Emit only a concise BLUF summary (`> **BLUF:** [🛠️ X FIX | 🛡️ Y CONTEST]`) and clickable file link in chat. No GitHub posting and no second pass.
-*   **Cross-Harness Packaging:** Register `egm-pr-review` as the 9th skill in `scripts/pack_plugin.py` (`SKILLS`, `REQUIRED_SHARED`), `adapters/opencode/install.py` (`REVIEWERS` + command count), `.claude-plugin/plugin.json` / `.claude-plugin/agents/`, and unit tests (`tests/unit/`).
-
---------------------------------------------------------------------------------
-
-## Alternatives Considered
-
-### Alternative A: Extending `egm-lite` Section 4/5 Instead of Adding a 9th Skill
-
-*   **Pros**: Avoids updating hardcoded 8-skill counts in `scripts/pack_plugin.py`, `adapters/opencode/install.py`, and unit tests.
-*   **Cons**: Overloads `egm-lite`'s single-reviewer, checklist-coupled chat workflow with 5 parallel code-auditing lenses, stacked-PR base selection, Peanuts blinding, LSP-first enrichment, and local file report generation.
-*   **Reason for Rejection**: Rejected by author: the code-auditing workflow diverges too much from `egm-lite`'s lightweight task/diff loop.
-
-### Alternative B: Adding a Separate `architect` Persona
-
-*   **Pros**: Gives architectural coupling and module boundaries a dedicated named persona.
-*   **Cons**: Duplicates the scope of `design_critic_code` and `zoom_out_code`, increasing token fan-out and overlapping findings.
-*   **Reason for Rejection**: Rejected by author: reuse `design_critic` equivalent (`design_critic_code`) instead of adding a separate `architect` persona.
-
-### Alternative C: Multi-Round Review Loop and GitHub PR Comment Posting
-
-*   **Pros**: Allows iterative follow-up on contested findings and posts feedback directly to GitHub.
-*   **Cons**: Multi-turn resolution triggers Elephant sycophancy toward the PR author, and GitHub posting adds auth/mutation risk.
-*   **Reason for Rejection**: Rejected by author: single-pass local report only, with no loop and no GitHub posting.
-
-### Alternative D: Blocking Workspace-Mismatch Gate and Mandatory LSP
-
-*   **Pros**: Guarantees workspace `HEAD` matches the diff before running LSP or live-code checks.
-*   **Cons**: Blocks workflows on `.diff` or `gh pr diff` inputs and breaks portability on EGM harnesses that do not expose LSP tools or forbid MCP dependencies.
-*   **Reason for Rejection**: Rejected by author: assume the user runs in a matching checkout or `git worktree` so LSP and live-code checks remain possible without a blocking gate, while keeping LSP optional with `rg`/file-read fallback when unavailable.
-
---------------------------------------------------------------------------------
-
-## Non-Functional Requirements
-
-*   **Security & Privacy**: Never run `gh pr checkout` or mutate the working tree during diff ingestion; never send telemetry or post comments to external hosts.
-*   **Performance & Latency**: Filter binary files, lockfiles, and generated assets before parallel dispatch; bound LSP queries per symbol and timeout; chunk diffs above 1,500 lines by module.
-*   **Rollout & Rollback**: Read-only local report emission (`./pr_review_report.md`) means rollback requires zero cleanup of repository source files. Keep existing `egm-review` and `egm-lite` workflows untouched by isolating code-auditing prompts in `_code`-suffixed files.
-
---------------------------------------------------------------------------------
-
-## Detailed Implementation Plan
-
-### 1. New Skill Package (`skills/egm-pr-review/`)
-
-*   `skills/egm-pr-review/SKILL.md`: Create the skill definition implementing the 4-stage single-pass workflow:
-    1.  **Intake & Stacked-PR Base Selection:** Resolve `.diff`/`.patch` file -> `gh pr diff <id|url>` -> explicit git range/`--base` -> workspace auto-detect (uncommitted `git diff HEAD` + untracked files, or `gh pr view --json baseRefName` / single-select base-branch prompt for clean branches).
-    2.  **Pre-Filter & Blinding:** Strip binaries, lockfiles, generated/minified assets (recording skipped paths), and all `README.md`/`EGM.md` hunks from Goldfish payloads; chunk diffs > 1,500 lines by directory/module boundary.
-    3.  **Parallel Goldfish Dispatch:** Spawn `egm-zoom-out-code`, `egm-codebase-details-code`, `egm-design-critic-code`, `egm-security`, and `egm-correctness` in parallel (via `egm-synthesizer` or direct subagent dispatch), retrying once on failure and recording `not run` if a retry fails.
-    4.  **Elephant Adjudication & Report:** Run LSP-first enrichment (`lsp_find_references`, `lsp_goto_definition`, `lsp_hover`, `lsp_diagnostics`, `lsp_call_hierarchy`) when available (falling back to `rg`/file reads only when unavailable/timed out), walk upward from touched files to collect Peanuts `README.md`/`EGM.md` contracts, classify findings as `PROPOSE FIX` vs. `CONTEST` (`[X] [PY]`, enforcing live-code/test evidence for `security`/`correctness` `CONTEST`s), write `./pr_review_report.md`, and emit only the BLUF summary + file link in chat.
-*   `skills/egm-pr-review/agents/openai.yaml`: Add OpenAI/Codex skill metadata (`display_name`, 25–64 char `short_description`, icon references) required by `scripts/pack_plugin.py`.
-*   `skills/egm-pr-review/assets/icon.svg`: Add 24x24 two-color SVG icon with `<title>` matching the repo's skill icon palette convention.
-*   `skills/egm-pr-review/TEST.md`: Add manual/automated verification scenarios covering stacked-PR base selection, `README.md` hunk stripping, LSP-first vs. `rg` fallback, and `PROPOSE FIX` vs. `CONTEST` burden-of-proof.
-
-### 2. Code-Auditing Rubric & Personas (`resources/document_standards/`, `agents/`)
-
-*   `resources/document_standards/diff-review-standard.md`: Create the shared code-diff rubric defining materiality thresholds (no style nits), required `file:line` + falsification anchors, and binary findings-only vs. `[✅ LGTM]` output.
-*   `agents/zoom_out_code.md`: Create `egm-zoom-out-code` adapted from `agents/zoom_out.md` for code diffs (YAGNI, speculative abstractions, utility reuse).
-*   `agents/codebase_details_code.md`: Create `egm-codebase-details-code` adapted from `agents/codebase_details.md` for code diffs (caller/signature consistency, type/schema alignment, missing unit tests).
-*   `agents/design_critic_code.md`: Create `egm-design-critic-code` adapted from `agents/design_critic.md` for code diffs (architecture, failure modes, scaling limits, boundary coupling).
-*   `agents/security.md`: Create `egm-security` read-only persona auditing auth/authz, injection, hardcoded secrets, path traversal, and unsafe input/deserialization.
-*   `agents/correctness.md`: Create `egm-correctness` read-only persona auditing async/concurrency races, state mutations, boundary conditions, and error propagation.
-
-### 3. Harness Adapters, Packaging & Docs
-
-*   `.claude-plugin/agents/egm-zoom-out-code.md`, `.claude-plugin/agents/egm-codebase-details-code.md`, `.claude-plugin/agents/egm-design-critic-code.md`, `.claude-plugin/agents/egm-security.md`, `.claude-plugin/agents/egm-correctness.md`: Create Claude Code subagent wrappers (`tools: [Read, Grep, Glob]`, `omitClaudeMd: true`).
-*   `.claude-plugin/plugin.json`: Register the 5 new agent wrapper paths in the `agents` array.
-*   `scripts/pack_plugin.py`: Add `'egm-pr-review'` to `SKILLS` and add `resources/document_standards/diff-review-standard.md` plus the 5 new `agents/*.md` files to `REQUIRED_SHARED`.
-*   `adapters/opencode/install.py`: Add the 5 new reviewer names to `REVIEWERS` and configure read-only subagent permissions (denying `README.md`/`EGM.md` reads for blinded code-review subagents where supported).
-*   `docs/harnesses.md`: Document best-effort Peanuts blinding limits and LSP-first fallback behavior across supported harnesses.
-
-### 4. Unit Tests & Verification
-
-*   `tests/unit/test_packaging.py`: Update the expected skill count (`8` -> `9`) and add `egm-pr-review` to `test_skill_icon_and_host_palette_match`.
-*   `tests/unit/test_opencode_adapter.py`: Update expected `command` count (`8` -> `9`) and `agent` count (`9` -> `14`).
-*   **Verification Commands:** Run `pytest tests/unit` to verify frontmatter, link integrity, OpenCode adapter, and packaging tests, and run `python3 scripts/pack_plugin.py --target claude --output <tmp>` and `--target openai` to verify deterministic bundle builds.
+*   **Repository Unit & Packaging Checks:**
+    *   `pytest tests/unit/test_frontmatter.py tests/unit/test_link_integrity.py tests/unit/test_skill_load_limits.py tests/unit/test_style_and_boundaries.py tests/unit/test_packaging.py` pass with zero regressions after Phases 1 and 2.
+*   **Behavioral Verification Cases (during Benchmark):**
+    *   *Happy path (Material + Nits):* A matched-checkout diff with both a `Blocker`/`Major` defect and a naming/formatting `Nit` produces `[LSP: enabled]`, `P0`/`P1` findings separated from `P2`/`P3` items, and at least one live-code/sibling-pattern reference or `CONTEST` evaluation.
+    *   *Clean path (Nits only):* A diff with zero `Blocker`/`Major` defects and only stylistic `Nit` items yields `[✅ LGTM]` from Goldfish lenses alongside separated `Minor`/`Nit` items.
+    *   *Test-gating edge case:* A diff touching a module marked absent in `Test Harness Index` produces zero blanket `P2` missing-test findings.
+    *   *Checklist coverage:* Seeded or real diff hunks with unnormalized/duplicate batch input, missing schema `@default(...)`/nullability, leaked `useEffect`/listener/object URL, or GNU-only shell flags are flagged under `correctness` or `codebase_details_code`.
