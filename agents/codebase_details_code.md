@@ -26,10 +26,12 @@ Audit the supplied diff against `resources/document_standards/diff-review-standa
 
 1. **Caller & Signature Consistency**: Verify that modified function signatures, return types, exceptions, and config keys match all live callers and schemas.
 2. **Contract & Dependency Drift**: Check that new imports, flags, or manifest entries match actual repository symbols and dependencies.
-3. **Test Coverage Gaps**: Verify that newly introduced branches, edge cases, and error paths have explicit unit or integration test coverage.
+3. **Test Coverage Gaps**: Flag missing unit or integration test coverage **only** when the Stage 2 `Test Harness Index` shows `present` for the touched module or when the diff modifies existing tested behavior (visible in diff test hunks) without updating tests. Suppress missing-test findings when the touched module/repo is marked `absent` and no test hunks appear in the diff. When raised, report as `Major` and name the specific untested branch or edge case.
+4. **Schema Nullability & Defaults**: Check that newly added or altered persistent schema fields declare explicit nullability and safe defaults (such as `@default(...)`, SQL `DEFAULT`/`NOT NULL`, or migration backfills) consistent with live readers and writers.
+5. **Cross-Platform Shell & CLI Flags**: Check that invoked shell commands, flags, or path separators do not assume a single OS or toolchain (such as GNU-only `sed -i` or `grep -P` on BSD/macOS, or POSIX-only path assumptions on Windows).
 
 ---
 
 # Output Format
 
-Follow the binary contract and per-finding schema in `resources/document_standards/diff-review-standard.md` (`[✅ LGTM]` on zero findings; otherwise `Severity`, `Affected Scope`, `Finding`, `Falsification Condition`).
+Follow the three-state Output Contract and per-finding schema in `resources/document_standards/diff-review-standard.md` (`[✅ LGTM]` when zero `Blocker`/`Major` findings exist, with any `Minor`/`Nit` items under `### Minor / Nit`; otherwise separated `### Material Findings` and `### Minor / Nit` lists with `Severity`, `Affected Scope`, `Finding`, `Falsification Condition`).
